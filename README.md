@@ -1,82 +1,85 @@
-# 🌍 Travel App
+# Travel App
 
-A modern travel planning and exploration application designed to help users discover destinations, organize itineraries, and keep track of their journeys.
+Travel App is a planned application for discovering destinations, organizing
+itineraries, and tracking journeys. The repository contains a frontend starter
+screen; the travel planning features have not yet been implemented.
 
-## ✨ Features
+## Planned features
 
-* **Destination Discovery:** Browse curated travel spots, local attractions, and hidden gems.
-* **Itinerary Builder:** Plan day-by-day schedules for upcoming trips.
-* **Trip Budget Tracker:** Keep track of estimated and actual travel expenses.
-* **Packing Checklist:** Customizable checklists so you never leave essentials behind.
-* **Saved Favorites:** Bookmark places you want to visit in the future.
+- Destination discovery and saved favorites
+- Itinerary builder
+- Trip budget tracker
+- Packing checklist
 
-## 🛠️ Tech Stack
+## Development setup
 
-* **Frontend:** *(e.g., React / HTML, CSS, JavaScript)*
-* **Backend:** *(e.g., Python / Node.js)*
-* **Database:** *(e.g., PostgreSQL / MongoDB / SQLite)*
-
-## 🚀 Getting Started
-
-Follow these steps to run the project locally on your machine:
+The local workspace uses Node.js, React, and Vite. A backend and database have
+not yet been selected.
 
 ### Prerequisites
-* Make sure you have **Git** installed.
-* Install the required runtime for your stack *(e.g., Python 3.x or Node.js)*.
 
-### Installation
+- Git
+- Node.js 20.19 or later on the 20.x line, 22.12 or later on the 22.x
+  line, or 24 or later (including npm)
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/halmaciu-art/<your-repo-name>.git
-   cd <your-repo-name>
-   ```
+### Install dependencies
 
-2. **Install dependencies:**
-   ```bash
-   # Example for Python:
-   pip install -r requirements.txt
+Open the repository folder in VS Code, then run in its terminal:
 
-   # Example for Node.js:
-   npm install
-   ```
-
-3. **Set up environment variables:**
-   Create a `.env` file in the root directory and add your API keys (e.g., maps or weather APIs):
-   ```env
-   API_KEY=your_api_key_here
-   ```
-
-4. **Run the application:**
-   ```bash
-   # Example for Python:
-   python main.py
-
-   # Example for Node.js:
-   npm start
-   ```
-
-## 📂 Project Structure
-
-```text
-├── src/               # Main application source code
-├── assets/            # Images, icons, and static files
-├── tests/             # Unit and integration tests
-├── .gitignore         # Files and folders ignored by Git
-└── README.md          # Project documentation
+```powershell
+npm.cmd install
 ```
 
-## 🗺️ Roadmap
+On Windows, `npm.cmd` also works when PowerShell's execution policy blocks
+`npm.ps1`. On other platforms, use `npm` instead of `npm.cmd`.
 
-* [ ] User authentication and profile saving
-* [ ] Interactive map integration
-* [ ] Offline itinerary access
-* [ ] Multi-currency support for budget tracking
+The installed packages are local to this project in `node_modules/`. This
+directory is not committed; run the installation command again after a fresh
+clone. Never commit API keys or other secrets: local `.env` files are ignored.
 
-## 🤝 Contributing
+### Run the application
 
-Contributions, issues, and feature requests are welcome! Feel free to open an issue or submit a pull request.
+Start the development server and open the local URL printed in the terminal:
 
-## 📄 License
+```powershell
+npm.cmd run dev
+```
 
-This project is open-source and available under the [MIT License](LICENSE).
+For a production build and local preview, run:
+
+```powershell
+npm.cmd run build
+npm.cmd run preview
+```
+
+`preview` serves a previously generated production build; it is not a
+production server.
+
+### Testing
+
+Vitest runs tests in a simulated browser environment using jsdom. React Testing
+Library is available for testing components. Add files named `*.test.js`,
+`*.test.jsx`, `*.spec.js`, or `*.spec.jsx` alongside the code being tested.
+Then run:
+
+```powershell
+npm.cmd test
+```
+
+Use `npm.cmd run test:watch` to rerun tests as files change. This setup simulates
+the DOM; it is not an isolated container or a real browser.
+
+### Frontend structure
+
+- `index.html`: Vite entry page
+- `src/main.jsx`: React entry point
+- `src/App.jsx`: starter screen
+- `src/styles.css`: starter styles
+- `vite.config.js`: React plugin and test configuration
+
+## Roadmap
+
+- User authentication and profile saving
+- Interactive map integration
+- Offline itinerary access
+- Multi-currency support for budget tracking
