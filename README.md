@@ -1,6 +1,6 @@
 # Travel App
 
-Roam is a travel-planning frontend for discovering destinations and getting
+Wayfar is a travel-planning frontend for discovering destinations and getting
 started on a trip. The current page includes a destination search prototype
 and saveable destination cards; search results and saved places are not yet
 connected to a backend or persisted between visits.

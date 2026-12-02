@@ -1,4 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+const navigation = [
+  { label: 'Discover', hash: '#discover' },
+  { label: 'Destinations', hash: '#destinations' },
+  { label: 'How it works', hash: '#how-it-works' },
+];
+
+function currentSection() {
+  const index = navigation.findIndex((item) => item.hash === window.location.hash);
+  return index === -1 ? 0 : index;
+}
 
 const destinations = [
   {
@@ -55,6 +66,16 @@ export default function App() {
   const [travelers, setTravelers] = useState('2 travelers');
   const [savedDestinations, setSavedDestinations] = useState([]);
   const [searchMessage, setSearchMessage] = useState('');
+  const [activeSection, setActiveSection] = useState(currentSection);
+
+  useEffect(() => {
+    function updateSection() {
+      setActiveSection(currentSection());
+    }
+
+    window.addEventListener('hashchange', updateSection);
+    return () => window.removeEventListener('hashchange', updateSection);
+  }, []);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -76,26 +97,31 @@ export default function App() {
     <main>
       <div className="page-shell">
         <header className="site-header">
-          <a className="brand" href="#" aria-label="Roam home">
+          <a className="brand" href="#" aria-label="Wayfar home">
             <span className="brand__mark" aria-hidden="true">
               <svg viewBox="0 0 32 32">
                 <path d="M25.8 5.2C15.5 5.2 7.1 8.1 7.1 17.4c0 4.7 3.2 7.7 7.5 7.7 8.1 0 10.1-9.4 11.2-19.9Z" />
                 <path d="M5 27c4.2-6.4 9.3-10.6 16-14.3" />
               </svg>
             </span>
-            <span>roam<span className="brand__period">.</span></span>
+            <span>Wayfar<span className="brand__period">.</span></span>
           </a>
 
-          <nav className="main-nav" aria-label="Main navigation">
-            <a className="main-nav__link main-nav__link--active" href="#discover">
-              Discover
-            </a>
-            <a className="main-nav__link" href="#destinations">
-              Destinations
-            </a>
-            <a className="main-nav__link" href="#how-it-works">
-              How it works
-            </a>
+          <nav
+            className="main-nav"
+            aria-label="Main navigation"
+            style={{ '--active-nav-index': activeSection }}
+          >
+            {navigation.map((item, index) => (
+              <a
+                aria-current={index === activeSection ? 'location' : undefined}
+                className={`main-nav__link${index === activeSection ? ' main-nav__link--active' : ''}`}
+                href={item.hash}
+                key={item.hash}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <a className="header-cta" href="#discover">
@@ -117,15 +143,15 @@ export default function App() {
               than you think.
             </h1>
             <p className="hero__description">
-              Find the places that stay with you. We’ll help you plan the way
-              there.
+              Curated routes and stays for places that stay with you. Plan
+              every step in one place.
             </p>
             <a className="text-link" href="#destinations">
               Find your somewhere <ArrowIcon />
             </a>
           </div>
 
-          <div className="hero__visual" role="img" aria-label="A sunny coastal town beside a blue sea">
+          <div className="hero__visual" role="img" aria-label="Manarola, Cinque Terre, Italy, beside the sea">
             <div className="hero-note">
               <span className="hero-note__icon" aria-hidden="true">
                 ✳
@@ -139,9 +165,9 @@ export default function App() {
               </span>
             </div>
             <div className="hero-caption">
-              <span>THE AMALFI COAST, ITALY</span>
+              <span>MANAROLA, CINQUE TERRE, ITALY</span>
               <span className="hero-caption__dot" />
-              <span>40°37&apos; N, 14°36&apos; E</span>
+              <span>44°06&apos; N, 9°43&apos; E</span>
             </div>
             <div className="hero-count">
               <strong>01</strong>
@@ -279,7 +305,7 @@ export default function App() {
 
         <footer className="site-footer" id="how-it-works">
           <p>Made for the places you haven&apos;t been yet.</p>
-          <span>roam. &nbsp;·&nbsp; FIND YOUR SOMEWHERE</span>
+          <span>Wayfar. &nbsp;·&nbsp; FIND YOUR SOMEWHERE</span>
         </footer>
       </div>
     </main>
