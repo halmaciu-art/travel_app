@@ -15,6 +15,7 @@ function fillSearchDetails() {
 }
 
 beforeEach(() => {
+  vi.stubEnv('VITE_GOOGLE_MAPS_EMBED_API_KEY', 'browser-test-key');
   vi.spyOn(window, 'open').mockImplementation(() => null);
   vi.stubGlobal('fetch', vi.fn(async (url, options) => {
     if (url === '/api/trips') return response({ trips: [] });
@@ -34,7 +35,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-test('static preview opens Google Maps without calling the unavailable backend', () => {
+test('static preview embeds Google Maps without calling the unavailable backend', () => {
   vi.stubEnv('VITE_STATIC_PREVIEW', 'true');
   render(<App />);
   expect(screen.getByText('Website preview')).toBeTruthy();
@@ -45,12 +46,13 @@ test('static preview opens Google Maps without calling the unavailable backend',
   });
   fillSearchDetails();
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
-  expect(window.open).toHaveBeenCalledOnce();
+  expect(screen.getByTitle('Google Maps hotel search results')).toBeTruthy();
+  expect(window.open).not.toHaveBeenCalled();
   expect(screen.getByText(/Destination results are unavailable in this preview/)).toBeTruthy();
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('opens a hotel search for the entered destination in a new tab', async () => {
+test('embeds a hotel search for the entered destination and updates it on a new search', async () => {
   render(<App />);
   fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
     target: { value: '  São Paulo & region  ' },
@@ -58,29 +60,49 @@ test('opens a hotel search for the entered destination in a new tab', async () =
   fillSearchDetails();
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
 
-  expect(window.open).toHaveBeenCalledOnce();
-  const [url, target, features] = window.open.mock.calls[0];
-  const mapsUrl = new URL(url);
-  expect(mapsUrl.origin + mapsUrl.pathname).toBe('https://www.google.com/maps/search/');
-  expect(mapsUrl.searchParams.get('api')).toBe('1');
-  expect(mapsUrl.searchParams.get('query')).toBe('hotels in São Paulo & region');
-  expect(target).toBe('_blank');
-  expect(features).toBe('noopener,noreferrer');
-  const fallback = screen.getByRole('link', { name: 'open the hotel search in a new tab' });
-  expect(fallback.getAttribute('href')).toBe(url);
-  expect(fallback.getAttribute('target')).toBe('_blank');
+  expect(window.open).not.toHaveBeenCalled();
+  const frame = screen.getByTitle('Google Maps hotel search results');
+  const mapsUrl = new URL(frame.getAttribute('src'));
+  expect(mapsUrl.origin + mapsUrl.pathname).toBe('https://www.google.com/maps/embed/v1/search');
+  expect(mapsUrl.searchParams.get('key')).toBe('browser-test-key');
+  expect(mapsUrl.searchParams.get('q')).toBe('hotels in São Paulo & region');
+  const fallback = screen.getByRole('link', { name: 'open the hotel search in Google Maps' });
+  expect(new URL(fallback.href).searchParams.get('query')).toBe('hotels in São Paulo & region');
+  expect(fallback.hasAttribute('target')).toBe(false);
   expect(screen.getByText('Last search: 2027-04-01 to 2027-04-10, 3 travelers.')).toBeTruthy();
-  expect(screen.getByText(/they are not applied automatically/)).toBeTruthy();
+  expect(screen.getByText(/travelers are not applied automatically/)).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Save Lisbon' })).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+    target: { value: 'Paris' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(new URL(screen.getByTitle('Google Maps hotel search results').getAttribute('src')).searchParams.get('q')).toBe('hotels in Paris');
+  expect(await screen.findByText('Found 1 places for "Paris".')).toBeTruthy();
 });
 
-test('does not open Google Maps for an empty destination', () => {
+test('shows a same-tab fallback when the map key is not configured', () => {
+  vi.stubEnv('VITE_GOOGLE_MAPS_EMBED_API_KEY', '');
+  vi.stubEnv('VITE_STATIC_PREVIEW', 'true');
+  render(<App />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), { target: { value: 'Lisbon' } });
+  fillSearchDetails();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(screen.queryByTitle('Google Maps hotel search results')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('Maps Embed API key is not configured');
+  const fallback = screen.getByRole('link', { name: 'Open the hotel search in Google Maps' });
+  expect(new URL(fallback.href).searchParams.get('query')).toBe('hotels in Lisbon');
+  expect(fallback.hasAttribute('target')).toBe(false);
+  expect(window.open).not.toHaveBeenCalled();
+});
+
+test('does not show a map for an empty destination', () => {
   render(<App />);
   fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
     target: { value: '   ' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
   expect(window.open).not.toHaveBeenCalled();
+  expect(screen.queryByTitle('Google Maps hotel search results')).toBeNull();
   expect(screen.getByText('Enter a destination to search.')).toBeTruthy();
 });
 
@@ -104,6 +126,7 @@ test('requires dates and a valid traveler count before searching', () => {
     expect(screen.getByText('Enter a whole number of travelers greater than zero.')).toBeTruthy();
   }
   expect(window.open).not.toHaveBeenCalled();
+  expect(screen.queryByTitle('Google Maps hotel search results')).toBeNull();
   expect(fetch.mock.calls.some(([url]) => url.startsWith('/api/places/search'))).toBe(false);
 });
 

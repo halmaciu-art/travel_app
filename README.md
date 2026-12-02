@@ -7,10 +7,9 @@ restarts.
 ## Features
 
 - Search for places using a destination, check-in and check-out dates, and a
-  traveler count. A Google Maps hotel search opens in a new tab; enter dates
-  and travelers in Google Maps manually because Maps URLs do not apply those
-  filters. The app displays the selected details for reference. If the browser
-  blocks the tab, use the provided link.
+  traveler count. A Google Maps hotel search appears on the page; dates and
+  travelers are displayed for reference but do not filter the map. A link
+  opens the search in Google Maps in the same tab if the map is unavailable.
 - Save and remove places from a shared list.
 - Create, edit, and delete trips with a saved destination, start and end dates,
   and number of people. Add saved places and arrange or remove them; removing
@@ -57,8 +56,8 @@ Google Maps Platform API key with Places API (New) enabled:
 Copy-Item .env.example .env
 ```
 
-Edit `.env` locally. Never commit or share the key; `.env` is ignored, and
-the key is used only by the backend. Apply appropriate API and server IP
+Edit `.env` locally. Never commit or share the server key; `.env` is ignored,
+and this key is used only by the backend. Apply appropriate API and server IP
 restrictions in Google Cloud. Restart the backend after changing the key.
 
 If Google returns HTTP 403, confirm that Places API (New) is enabled and
@@ -66,6 +65,16 @@ billing is active in the key's Google Cloud project. If the key has API
 restrictions, allow Places API (New). This backend makes server-side requests,
 so a website-restricted key is unsuitable; use an IP-restricted key allowing
 the server's public outbound IP. Changes may take a few minutes to propagate.
+
+### Configure the embedded map
+
+Enable the **Maps Embed API** in a Google Cloud project with billing enabled.
+Create a separate browser key restricted to the Maps Embed API and the website's
+HTTP referrers (including the local development origin). Set
+`VITE_GOOGLE_MAPS_EMBED_API_KEY` in `.env`, then restart Vite or rebuild.
+This key is included in the frontend and visible to visitors; never use the
+server-side key for it. Without a configured key, the app provides a same-tab
+link to the hotel search instead of an embedded map.
 
 ### Run the application
 
@@ -106,18 +115,20 @@ requirements before deploying.
 ### GitHub Pages preview
 
 The GitHub Pages workflow publishes a **frontend-only preview**. Visitors can
-open a Google Maps hotel search, but destination results, saved places, and
+see an embedded Google Maps hotel search, but destination results, saved places, and
 trip itineraries are unavailable because GitHub Pages cannot run the backend.
-The preview displays this limitation and does not include the API key.
+The preview displays this limitation and does not include the server API key.
 
 To publish this repository:
 
 1. In GitHub, open **Settings > Pages** and select **GitHub Actions** as the
    build and deployment source.
-2. Commit these changes and push them to `main` (or merge your branch into
+2. Set the repository Actions variable `VITE_GOOGLE_MAPS_EMBED_API_KEY` to
+   the browser key, restricted to your GitHub Pages referrer.
+3. Commit these changes and push them to `main` (or merge your branch into
    `main`). The **Deploy GitHub Pages** workflow runs automatically; it can
    also be started manually from the Actions tab.
-3. After the workflow succeeds, open the URL shown in **Settings > Pages** or
+4. After the workflow succeeds, open the URL shown in **Settings > Pages** or
    in the deployment. For this repository, the expected address is
    `https://halmaciu-art.github.io/travel_app/`.
 

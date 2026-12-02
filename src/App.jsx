@@ -73,6 +73,7 @@ function PlaceCard({ place, isSaved, isSaving, onToggle, canSave }) {
 
 export default function App() {
   const staticPreview = import.meta.env.VITE_STATIC_PREVIEW === 'true';
+  const mapsEmbedKey = import.meta.env.VITE_GOOGLE_MAPS_EMBED_API_KEY;
   const [destination, setDestination] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -155,8 +156,9 @@ export default function App() {
     }
     const mapsUrl = new URL('https://www.google.com/maps/search/');
     mapsUrl.search = new URLSearchParams({ api: '1', query: `hotels in ${query}` }).toString();
-    setHotelSearch({ url: mapsUrl.href, startDate, endDate, travelers: travelerCount });
-    window.open(mapsUrl.href, '_blank', 'noopener,noreferrer');
+    const embedUrl = new URL('https://www.google.com/maps/embed/v1/search');
+    embedUrl.search = new URLSearchParams({ key: mapsEmbedKey || '', q: `hotels in ${query}` }).toString();
+    setHotelSearch({ url: mapsUrl.href, embedUrl: embedUrl.href, startDate, endDate, travelers: travelerCount });
     if (staticPreview) {
       setSearchMessage('Hotel search is ready in Google Maps. Destination results are unavailable in this preview.');
       return;
@@ -354,17 +356,27 @@ export default function App() {
             <ArrowIcon />
           </button>
         </form>
-        <p className="search-hint">Explore opens hotel results on Google Maps in a new tab. Enter your dates and number of travelers there; they are not applied automatically.</p>
+        <p className="search-hint">Explore shows hotel results on the map below. Dates and number of travelers are not applied automatically.</p>
         {hotelSearch && (
           <p className="search-hint">
             Last search: {hotelSearch.startDate} to {hotelSearch.endDate}, {hotelSearch.travelers} {hotelSearch.travelers === 1 ? 'traveler' : 'travelers'}.
           </p>
         )}
-        {hotelSearch && (
-          <p className="search-hint">
-            If the map didn&apos;t open, <a href={hotelSearch.url} rel="noopener noreferrer" target="_blank">open the hotel search in a new tab</a>.
+        {hotelSearch && (mapsEmbedKey ? (
+          <div className="hotel-map">
+            <iframe
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              src={hotelSearch.embedUrl}
+              title="Google Maps hotel search results"
+            />
+            <p className="search-hint">If the map is unavailable, <a href={hotelSearch.url}>open the hotel search in Google Maps</a>.</p>
+          </div>
+        ) : (
+          <p className="search-hint" role="alert">
+            The map is unavailable because the Maps Embed API key is not configured. <a href={hotelSearch.url}>Open the hotel search in Google Maps</a>.
           </p>
-        )}
+        ))}
         {searchMessage && (
           <p className="search-message" role="status">
             {searchMessage}
