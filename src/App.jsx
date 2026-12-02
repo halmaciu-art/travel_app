@@ -72,6 +72,7 @@ function PlaceCard({ place, isSaved, isSaving, onToggle, canSave }) {
 }
 
 export default function App() {
+  const staticPreview = import.meta.env.VITE_STATIC_PREVIEW === 'true';
   const [destination, setDestination] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -96,6 +97,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (staticPreview) return;
     const controller = new AbortController();
     async function loadSaved() {
       try {
@@ -125,7 +127,7 @@ export default function App() {
     }
     loadSaved();
     return () => controller.abort();
-  }, [reloadSaved]);
+  }, [reloadSaved, staticPreview]);
 
   async function handleSearch(event) {
     event.preventDefault();
@@ -155,6 +157,10 @@ export default function App() {
     mapsUrl.search = new URLSearchParams({ api: '1', query: `hotels in ${query}` }).toString();
     setHotelSearch({ url: mapsUrl.href, startDate, endDate, travelers: travelerCount });
     window.open(mapsUrl.href, '_blank', 'noopener,noreferrer');
+    if (staticPreview) {
+      setSearchMessage('Hotel search is ready in Google Maps. Destination results are unavailable in this preview.');
+      return;
+    }
     setSearching(true);
     setSearchMessage('');
     setResults(null);
@@ -223,10 +229,17 @@ export default function App() {
             ))}
           </nav>
 
-          <a className="header-cta" href="#itineraries">
-            Start planning <ArrowIcon />
+          <a className="header-cta" href={staticPreview ? '#discover' : '#itineraries'}>
+            {staticPreview ? 'Find hotels' : 'Start planning'} <ArrowIcon />
           </a>
         </header>
+
+        {staticPreview && (
+          <aside className="preview-notice">
+            <strong>Website preview</strong>
+            <span>Google Maps hotel search is available. Destination results, saved places, and trips require the backend and are not available on GitHub Pages.</span>
+          </aside>
+        )}
 
         <section className="hero" id="discover" aria-labelledby="hero-title">
           <div className="hero__copy">
@@ -369,11 +382,15 @@ export default function App() {
                 Explore <span>destinations.</span>
               </h2>
             </div>
-            <a className="text-link section-heading__link" href="#saved-places">
-              Saved places <ArrowIcon />
-            </a>
+            {!staticPreview && (
+              <a className="text-link section-heading__link" href="#saved-places">
+                Saved places <ArrowIcon />
+              </a>
+            )}
           </div>
-          {!results && !searching && <p className="places-empty">Search for a destination to discover places from Google Maps.</p>}
+          {staticPreview
+            ? <p className="places-empty">Destination results are not available in the GitHub Pages preview. Use Explore to find hotels in Google Maps.</p>
+            : !results && !searching && <p className="places-empty">Search for a destination to discover places from Google Maps.</p>}
           {results?.length > 0 && (
             <div className="places-content">
               <div className="destination-grid">
@@ -393,6 +410,7 @@ export default function App() {
           )}
         </section>
 
+        {!staticPreview && <>
         <section className="saved-places" id="saved-places" aria-labelledby="saved-title">
           <div className="section-heading">
             <div>
@@ -431,6 +449,7 @@ export default function App() {
         </section>
 
         <Itineraries savedPlaces={savedDestinations} savedLoadFailed={savedDestinations === null && Boolean(savedError)} />
+        </>}
 
         <footer className="site-footer" id="how-it-works">
           <p>Made for the places you haven&apos;t been yet.</p>

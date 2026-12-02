@@ -103,6 +103,27 @@ from Google when saved places or itinerary places are loaded, in accordance with
 Review Google's applicable terms and attribution, privacy, and terms-of-use
 requirements before deploying.
 
+### GitHub Pages preview
+
+The GitHub Pages workflow publishes a **frontend-only preview**. Visitors can
+open a Google Maps hotel search, but destination results, saved places, and
+trip itineraries are unavailable because GitHub Pages cannot run the backend.
+The preview displays this limitation and does not include the API key.
+
+To publish this repository:
+
+1. In GitHub, open **Settings > Pages** and select **GitHub Actions** as the
+   build and deployment source.
+2. Commit these changes and push them to `main` (or merge your branch into
+   `main`). The **Deploy GitHub Pages** workflow runs automatically; it can
+   also be started manually from the Actions tab.
+3. After the workflow succeeds, open the URL shown in **Settings > Pages** or
+   in the deployment. For this repository, the expected address is
+   `https://halmaciu-art.github.io/travel_app/`.
+
+The full app still requires a separately hosted backend and database; this
+local-only backend is not configured for public deployment.
+
 ### Testing
 
 Vitest runs tests in a simulated browser environment using jsdom. React Testing

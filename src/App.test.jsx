@@ -30,7 +30,24 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.history.replaceState(null, '', '/');
+});
+
+test('static preview opens Google Maps without calling the unavailable backend', () => {
+  vi.stubEnv('VITE_STATIC_PREVIEW', 'true');
+  render(<App />);
+  expect(screen.getByText('Website preview')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Your saved places.' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Plan your trips.' })).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+    target: { value: 'Lisbon' },
+  });
+  fillSearchDetails();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(window.open).toHaveBeenCalledOnce();
+  expect(screen.getByText(/Destination results are unavailable in this preview/)).toBeTruthy();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test('opens a hotel search for the entered destination in a new tab', async () => {

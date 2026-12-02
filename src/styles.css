@@ -71,6 +71,20 @@ select:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+.preview-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid #d5dad4;
+  border-radius: 8px;
+  background: #f0f3ed;
+  color: #233d35;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
