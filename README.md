@@ -1,27 +1,36 @@
-# Travel App
+# Wayfar
 
-Wayfar is a travel-planning frontend for discovering destinations and getting
-started on a trip. The current page includes a destination search prototype
-and saveable destination cards; search results and saved places are not yet
-connected to a backend or persisted between visits.
+Wayfar searches destinations through Google Places and stores shared saved
+places and trip itineraries in a local SQLite database. Both persist between
+restarts.
 
-## Planned features
+## Features
 
-- Destination discovery and saved favorites
-- Itinerary builder
-- Trip budget tracker
-- Packing checklist
+- Search for places using a destination, check-in and check-out dates, and a
+  traveler count. A Google Maps hotel search opens in a new tab; enter dates
+  and travelers in Google Maps manually because Maps URLs do not apply those
+  filters. The app displays the selected details for reference. If the browser
+  blocks the tab, use the provided link.
+- Save and remove places from a shared list.
+- Create, edit, and delete trips with a saved destination, start and end dates,
+  and number of people. Add saved places and arrange or remove them; removing
+  a saved place does not remove it from trips. Older incomplete trips remain
+  available and can be completed using Edit trip.
+- Dates and traveler counts do not filter the app's place results. Budgets,
+  packing checklists, and user accounts are planned, not implemented.
 
 ## Development setup
 
-The local workspace uses Node.js, React, and Vite. A backend and database have
-not yet been selected.
+The local workspace uses Node.js, React, Vite, Express, and SQLite.
 
 ### Prerequisites
 
 - Git
 - Node.js 20.19 or later on the 20.x line, 22.12 or later on the 22.x
   line, or 24 or later (including npm)
+- A Google Cloud project with billing and the **Places API (New)** enabled.
+  Search and loading saved-place details use Google Places requests and may
+  incur charges. See [Google Maps Platform pricing](https://mapsplatform.google.com/pricing/).
 
 ### Install dependencies
 
@@ -36,25 +45,63 @@ On Windows, `npm.cmd` also works when PowerShell's execution policy blocks
 
 The installed packages are local to this project in `node_modules/`. This
 directory is not committed; run the installation command again after a fresh
-clone. Never commit API keys or other secrets: local `.env` files are ignored.
+clone. SQLite uses native bindings, so a supported prebuilt binary or a local
+C++ build toolchain is required.
+
+### Configure Google Places
+
+Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY` to a server-side
+Google Maps Platform API key with Places API (New) enabled:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edit `.env` locally. Never commit or share the key; `.env` is ignored, and
+the key is used only by the backend. Apply appropriate API and server IP
+restrictions in Google Cloud. Restart the backend after changing the key.
+
+If Google returns HTTP 403, confirm that Places API (New) is enabled and
+billing is active in the key's Google Cloud project. If the key has API
+restrictions, allow Places API (New). This backend makes server-side requests,
+so a website-restricted key is unsuitable; use an IP-restricted key allowing
+the server's public outbound IP. Changes may take a few minutes to propagate.
 
 ### Run the application
 
-Start the development server and open the local URL printed in the terminal:
+Start the backend and development server together, then open the local Vite
+URL printed in the terminal:
 
 ```powershell
 npm.cmd run dev
 ```
 
-For a production build and local preview, run:
+The backend listens on `127.0.0.1:3001`; Vite proxies `/api` requests to it.
+The SQLite database is created under `data/`, which is ignored by Git. Everyone
+using this instance shares the same saved places and trips, with no login or access control.
+This setup is intended for local development, not public deployment.
+
+For a production build and local preview, first run the backend in one terminal:
 
 ```powershell
 npm.cmd run build
+npm.cmd run start
+```
+
+Then in a second terminal:
+
+```powershell
 npm.cmd run preview
 ```
 
-`preview` serves a previously generated production build; it is not a
-production server.
+`preview` serves a previously generated production build and proxies requests
+to the backend; neither command is configured as a public production server.
+
+Only Google place IDs are stored in SQLite. Place details are fetched again
+from Google when saved places or itinerary places are loaded, in accordance with
+[Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies).
+Review Google's applicable terms and attribution, privacy, and terms-of-use
+requirements before deploying.
 
 ### Testing
 
@@ -74,8 +121,12 @@ the DOM; it is not an isolated container or a real browser.
 
 - `index.html`: Vite entry page
 - `src/main.jsx`: React entry point
-- `src/App.jsx`: destination discovery page and search interactions
+- `src/App.jsx`: destination search and saved-place interactions
+- `src/Itineraries.jsx`: trip creation and itinerary management
 - `src/styles.css`: responsive page styles
+- `server/app.js`: Places API routes and SQLite storage
+- `server/trips.js`: trip and itinerary routes
+- `server/index.js`: local backend entry point
 - `vite.config.js`: React plugin and test configuration
 
 ## Roadmap

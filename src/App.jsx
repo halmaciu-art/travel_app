@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import googleMapsLogo from './assets/google-maps-attribution.svg';
+import { httpsUrl, requestJson } from './api.js';
+import Itineraries from './Itineraries.jsx';
 
 const navigation = [
   { label: 'Discover', hash: '#discover' },
@@ -10,39 +13,6 @@ function currentSection() {
   const index = navigation.findIndex((item) => item.hash === window.location.hash);
   return index === -1 ? 0 : index;
 }
-
-const destinations = [
-  {
-    name: 'Amalfi Coast',
-    country: 'Italy',
-    detail: 'Cliffside days & coastal drives',
-    price: '$1,240',
-    rating: '4.9',
-    image:
-      'https://images.unsplash.com/photo-1533587851505-d119e13fa0d7?auto=format&fit=crop&w=1000&q=85',
-    className: 'destination-card__image--amalfi',
-  },
-  {
-    name: 'Kyoto',
-    country: 'Japan',
-    detail: 'Quiet streets & ancient temples',
-    price: '$1,680',
-    rating: '4.8',
-    image:
-      'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1000&q=85',
-    className: 'destination-card__image--kyoto',
-  },
-  {
-    name: 'Machu Picchu',
-    country: 'Peru',
-    detail: 'Mountain trails & lost cities',
-    price: '$1,390',
-    rating: '5.0',
-    image:
-      'https://images.unsplash.com/photo-1526392060635-9d6019884377?auto=format&fit=crop&w=1000&q=85',
-    className: 'destination-card__image--machu',
-  },
-];
 
 function PinIcon() {
   return (
@@ -61,11 +31,59 @@ function ArrowIcon() {
   );
 }
 
+function PlaceCard({ place, isSaved, isSaving, onToggle, canSave }) {
+  const mapsUrl = httpsUrl(place.mapsUrl);
+  return (
+    <article className="place-card">
+      <div className="place-card__top">
+        <span className="place-card__icon"><PinIcon /></span>
+        <button
+          aria-label={`${isSaved ? 'Remove' : 'Save'} ${place.name || place.id}`}
+          aria-pressed={isSaved}
+          className={`save-button${isSaved ? ' save-button--saved' : ''}`}
+          disabled={isSaving || !canSave}
+          onClick={() => onToggle(place)}
+          type="button"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.8 8.8c0 4.2-8.8 10-8.8 10s-8.8-5.8-8.8-10a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" />
+          </svg>
+        </button>
+      </div>
+      <h3>{place.name || 'Saved place unavailable'}</h3>
+      <p>{place.unavailable ? `Could not load details for ${place.id}. You can still remove it.` : place.address}</p>
+      {mapsUrl && (
+        <a className="text-link" href={mapsUrl} rel="noreferrer" target="_blank">
+          View on Google Maps <ArrowIcon />
+        </a>
+      )}
+      {place.attributions?.map((attribution, index) => {
+        const url = httpsUrl(attribution.providerUri);
+        return (
+          <p className="place-card__attribution" key={`${attribution.provider}-${index}`}>
+            {url
+              ? <a href={url} rel="noreferrer" target="_blank">{attribution.provider}</a>
+              : attribution.provider}
+          </p>
+        );
+      })}
+    </article>
+  );
+}
+
 export default function App() {
   const [destination, setDestination] = useState('');
-  const [travelers, setTravelers] = useState('2 travelers');
-  const [savedDestinations, setSavedDestinations] = useState([]);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [travelers, setTravelers] = useState('');
+  const [results, setResults] = useState(null);
+  const [savedDestinations, setSavedDestinations] = useState(null);
   const [searchMessage, setSearchMessage] = useState('');
+  const [hotelSearch, setHotelSearch] = useState(null);
+  const [savedError, setSavedError] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [savingIds, setSavingIds] = useState([]);
+  const [reloadSaved, setReloadSaved] = useState(0);
   const [activeSection, setActiveSection] = useState(currentSection);
 
   useEffect(() => {
@@ -77,20 +95,101 @@ export default function App() {
     return () => window.removeEventListener('hashchange', updateSection);
   }, []);
 
-  function handleSearch(event) {
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadSaved() {
+      try {
+        const { ids } = await requestJson('/api/saved', { signal: controller.signal });
+        const places = await Promise.all(ids.map(async (id) => {
+          try {
+            const result = await requestJson(`/api/places/${encodeURIComponent(id)}`, {
+              signal: controller.signal,
+            });
+            return result.place;
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            return { id, unavailable: true };
+          }
+        }));
+        if (!controller.signal.aborted) {
+          setSavedDestinations(places);
+          setSavedError(places.some((place) => place.unavailable)
+            ? 'Some saved place details could not be loaded. Check your Google Places configuration or try again.'
+            : '');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSavedError(`Could not load saved places: ${error.message}`);
+        }
+      }
+    }
+    loadSaved();
+    return () => controller.abort();
+  }, [reloadSaved]);
+
+  async function handleSearch(event) {
     event.preventDefault();
-    const place = destination.trim() || 'somewhere wonderful';
-    setSearchMessage(
-      `Your search for ${place} (${travelers}) is ready to plan.`,
-    );
+    const query = destination.trim();
+    if (!query) {
+      setHotelSearch(null);
+      setSearchMessage('Enter a destination to search.');
+      return;
+    }
+    if (!startDate || !endDate) {
+      setHotelSearch(null);
+      setSearchMessage('Enter both check-in and check-out dates.');
+      return;
+    }
+    if (endDate < startDate) {
+      setHotelSearch(null);
+      setSearchMessage('Check-out date must be on or after check-in date.');
+      return;
+    }
+    const travelerCount = Number(travelers);
+    if (!travelers || !Number.isSafeInteger(travelerCount) || travelerCount < 1) {
+      setHotelSearch(null);
+      setSearchMessage('Enter a whole number of travelers greater than zero.');
+      return;
+    }
+    const mapsUrl = new URL('https://www.google.com/maps/search/');
+    mapsUrl.search = new URLSearchParams({ api: '1', query: `hotels in ${query}` }).toString();
+    setHotelSearch({ url: mapsUrl.href, startDate, endDate, travelers: travelerCount });
+    window.open(mapsUrl.href, '_blank', 'noopener,noreferrer');
+    setSearching(true);
+    setSearchMessage('');
+    setResults(null);
+    try {
+      const { places } = await requestJson(`/api/places/search?q=${encodeURIComponent(query)}`);
+      setResults(places);
+      setSearchMessage(places.length ? `Found ${places.length} places for "${query}".` : `No places found for "${query}".`);
+    } catch (error) {
+      setSearchMessage(`Search failed: ${error.message}`);
+    } finally {
+      setSearching(false);
+    }
   }
 
-  function toggleSaved(name) {
-    setSavedDestinations((saved) =>
-      saved.includes(name)
-        ? saved.filter((destinationName) => destinationName !== name)
-        : [...saved, name],
-    );
+  async function toggleSaved(place) {
+    const isSaved = savedDestinations.some((saved) => saved.id === place.id);
+    setSavingIds((ids) => [...ids, place.id]);
+    setSavedError('');
+    try {
+      if (isSaved) {
+        await requestJson(`/api/saved/${encodeURIComponent(place.id)}`, { method: 'DELETE' });
+        setSavedDestinations((saved) => saved.filter((item) => item.id !== place.id));
+      } else {
+        await requestJson('/api/saved', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: place.id }),
+        });
+        setSavedDestinations((saved) => [place, ...saved]);
+      }
+    } catch (error) {
+      setSavedError(`Could not ${isSaved ? 'remove' : 'save'} this place: ${error.message}`);
+    } finally {
+      setSavingIds((ids) => ids.filter((id) => id !== place.id));
+    }
   }
 
   return (
@@ -124,7 +223,7 @@ export default function App() {
             ))}
           </nav>
 
-          <a className="header-cta" href="#discover">
+          <a className="header-cta" href="#itineraries">
             Start planning <ArrowIcon />
           </a>
         </header>
@@ -178,7 +277,7 @@ export default function App() {
           </div>
         </section>
 
-        <form className="search-panel" onSubmit={handleSearch}>
+        <form className="search-panel" noValidate onSubmit={handleSearch}>
           <label className="search-field search-field--destination">
             <span className="search-field__icon">
               <PinIcon />
@@ -188,12 +287,14 @@ export default function App() {
               <input
                 aria-label="Where to?"
                 onChange={(event) => setDestination(event.target.value)}
+                maxLength={200}
                 placeholder="Anywhere you dream of"
+                required
                 value={destination}
               />
             </span>
           </label>
-          <label className="search-field">
+          <div className="search-field search-field--dates">
             <span className="search-field__icon search-field__icon--calendar" aria-hidden="true">
               <svg viewBox="0 0 24 24">
                 <rect x="3.5" y="5" width="17" height="16" rx="2" />
@@ -202,9 +303,18 @@ export default function App() {
             </span>
             <span className="search-field__body">
               <span className="search-field__label">WHEN?</span>
-              <input aria-label="When?" placeholder="Add your dates" type="text" />
+              <span className="search-field__dates">
+                <label>
+                  <span>Check-in</span>
+                  <input aria-label="Check-in date" onChange={(event) => setStartDate(event.target.value)} required type="date" value={startDate} />
+                </label>
+                <label>
+                  <span>Check-out</span>
+                  <input aria-label="Check-out date" min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} required type="date" value={endDate} />
+                </label>
+              </span>
             </span>
-          </label>
+          </div>
           <label className="search-field search-field--travelers">
             <span className="search-field__icon search-field__icon--people" aria-hidden="true">
               <svg viewBox="0 0 24 24">
@@ -214,23 +324,34 @@ export default function App() {
             </span>
             <span className="search-field__body">
               <span className="search-field__label">WHO&apos;S GOING?</span>
-              <select
-                aria-label="Who's going?"
+              <input
+                aria-label="Number of travelers"
+                min="1"
                 onChange={(event) => setTravelers(event.target.value)}
+                placeholder="Number of travelers"
+                required
+                step="1"
+                type="number"
                 value={travelers}
-              >
-                <option>1 traveler</option>
-                <option>2 travelers</option>
-                <option>3 travelers</option>
-                <option>4+ travelers</option>
-              </select>
+              />
             </span>
           </label>
-          <button className="search-button" type="submit">
-            <span>Explore</span>
+          <button className="search-button" disabled={searching} type="submit">
+            <span>{searching ? 'Searching...' : 'Explore'}</span>
             <ArrowIcon />
           </button>
         </form>
+        <p className="search-hint">Explore opens hotel results on Google Maps in a new tab. Enter your dates and number of travelers there; they are not applied automatically.</p>
+        {hotelSearch && (
+          <p className="search-hint">
+            Last search: {hotelSearch.startDate} to {hotelSearch.endDate}, {hotelSearch.travelers} {hotelSearch.travelers === 1 ? 'traveler' : 'travelers'}.
+          </p>
+        )}
+        {hotelSearch && (
+          <p className="search-hint">
+            If the map didn&apos;t open, <a href={hotelSearch.url} rel="noopener noreferrer" target="_blank">open the hotel search in a new tab</a>.
+          </p>
+        )}
         {searchMessage && (
           <p className="search-message" role="status">
             {searchMessage}
@@ -242,66 +363,74 @@ export default function App() {
             <div>
               <p className="eyebrow">
                 <span className="eyebrow__line" />
-                A FEW PLACES TO BEGIN
+                FIND YOUR NEXT PLACE
               </p>
               <h2 id="destinations-title">
-                A little <span>inspiration.</span>
+                Explore <span>destinations.</span>
               </h2>
             </div>
-            <a className="text-link section-heading__link" href="#destinations">
-              See all destinations <ArrowIcon />
+            <a className="text-link section-heading__link" href="#saved-places">
+              Saved places <ArrowIcon />
             </a>
           </div>
-
-          <div className="destination-grid">
-            {destinations.map((place, index) => {
-              const isSaved = savedDestinations.includes(place.name);
-              return (
-                <article className="destination-card" key={place.name}>
-                  <div
-                    className={`destination-card__image ${place.className}`}
-                    role="img"
-                    aria-label={`${place.name}, ${place.country}`}
-                    style={{ backgroundImage: `url("${place.image}")` }}
-                  >
-                    <span className="destination-card__index">
-                      0{index + 1} <span>/ 03</span>
-                    </span>
-                    <button
-                      aria-label={`${isSaved ? 'Remove' : 'Save'} ${place.name}`}
-                      aria-pressed={isSaved}
-                      className={`save-button${isSaved ? ' save-button--saved' : ''}`}
-                      onClick={() => toggleSaved(place.name)}
-                      type="button"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M20.8 8.8c0 4.2-8.8 10-8.8 10s-8.8-5.8-8.8-10a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" />
-                      </svg>
-                    </button>
-                    <span className="destination-card__rating">
-                      <span aria-hidden="true">★</span> {place.rating}
-                    </span>
-                  </div>
-                  <div className="destination-card__content">
-                    <div className="destination-card__title-row">
-                      <h3>{place.name}</h3>
-                      <span>{place.country}</span>
-                    </div>
-                    <p>{place.detail}</p>
-                    <div className="destination-card__footer">
-                      <span>
-                        from <strong>{place.price}</strong> <small>/ person</small>
-                      </span>
-                      <a href="#discover" aria-label={`Explore ${place.name}`}>
-                        <ArrowIcon />
-                      </a>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          {!results && !searching && <p className="places-empty">Search for a destination to discover places from Google Maps.</p>}
+          {results?.length > 0 && (
+            <div className="places-content">
+              <div className="destination-grid">
+                {results.map((place) => (
+                  <PlaceCard
+                    canSave={savedDestinations !== null}
+                    isSaved={savedDestinations?.some((saved) => saved.id === place.id)}
+                    isSaving={savingIds.includes(place.id)}
+                    key={place.id}
+                    onToggle={toggleSaved}
+                    place={place}
+                  />
+                ))}
+              </div>
+              <img alt="Google Maps" className="google-attribution" src={googleMapsLogo} />
+            </div>
+          )}
         </section>
+
+        <section className="saved-places" id="saved-places" aria-labelledby="saved-title">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow"><span className="eyebrow__line" /> KEEP THEM CLOSE</p>
+              <h2 id="saved-title">Your <span>saved places.</span></h2>
+            </div>
+          </div>
+          <p className="places-empty">Saved places are shared by everyone using this app.</p>
+          {savedError && (
+            <div className="saved-error" role="alert">
+              <span>{savedError}</span>
+              <button onClick={() => setReloadSaved((count) => count + 1)} type="button">Retry</button>
+            </div>
+          )}
+          {savedDestinations === null && !savedError && <p className="places-empty" role="status">Loading saved places...</p>}
+          {savedDestinations?.length === 0 && <p className="places-empty">No saved places yet. Search for somewhere and select the heart to save it.</p>}
+          {savedDestinations?.length > 0 && (
+            <div className="places-content">
+              <div className="destination-grid">
+                {savedDestinations.map((place) => (
+                  <PlaceCard
+                    canSave
+                    isSaved
+                    isSaving={savingIds.includes(place.id)}
+                    key={place.id}
+                    onToggle={toggleSaved}
+                    place={place}
+                  />
+                ))}
+              </div>
+              {savedDestinations.some((place) => !place.unavailable) && (
+                <img alt="Google Maps" className="google-attribution" src={googleMapsLogo} />
+              )}
+            </div>
+          )}
+        </section>
+
+        <Itineraries savedPlaces={savedDestinations} savedLoadFailed={savedDestinations === null && Boolean(savedError)} />
 
         <footer className="site-footer" id="how-it-works">
           <p>Made for the places you haven&apos;t been yet.</p>
