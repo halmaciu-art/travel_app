@@ -1,8 +1,9 @@
 # Travel App
 
-Travel App is a planned application for discovering destinations, organizing
-itineraries, and tracking journeys. The repository contains a frontend starter
-screen; the travel planning features have not yet been implemented.
+Roam is a travel-planning frontend for discovering destinations and getting
+started on a trip. The current page includes a destination search prototype
+and saveable destination cards; search results and saved places are not yet
+connected to a backend or persisted between visits.
 
 ## Planned features
 
@@ -73,8 +74,8 @@ the DOM; it is not an isolated container or a real browser.
 
 - `index.html`: Vite entry page
 - `src/main.jsx`: React entry point
-- `src/App.jsx`: starter screen
-- `src/styles.css`: starter styles
+- `src/App.jsx`: destination discovery page and search interactions
+- `src/styles.css`: responsive page styles
 - `vite.config.js`: React plugin and test configuration
 
 ## Roadmap
