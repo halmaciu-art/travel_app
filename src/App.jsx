@@ -75,6 +75,11 @@ export default function App() {
   const staticPreview = import.meta.env.VITE_STATIC_PREVIEW === 'true';
   const mapsEmbedKey = import.meta.env.VITE_GOOGLE_MAPS_EMBED_API_KEY;
   const [destination, setDestination] = useState('');
+  const [destinationFocused, setDestinationFocused] = useState(false);
+  const [selectedDestination, setSelectedDestination] = useState(null);
+  const [suggestionPlaces, setSuggestionPlaces] = useState([]);
+  const [suggestionStatus, setSuggestionStatus] = useState('idle');
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [travelers, setTravelers] = useState('');
@@ -96,6 +101,43 @@ export default function App() {
     window.addEventListener('hashchange', updateSection);
     return () => window.removeEventListener('hashchange', updateSection);
   }, []);
+
+  useEffect(() => {
+    const query = destination.trim();
+    if (staticPreview || !destinationFocused || query.length < 2 || selectedDestination?.name === query) {
+      setSuggestionPlaces([]);
+      setSuggestionStatus('idle');
+      setActiveSuggestionIndex(-1);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setSuggestionPlaces([]);
+    setSuggestionStatus('idle');
+    setActiveSuggestionIndex(-1);
+    const timeout = setTimeout(async () => {
+      setSuggestionStatus('loading');
+      try {
+        const { places } = await requestJson(`/api/places/search?q=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setSuggestionPlaces(places.slice(0, 5));
+          setSuggestionStatus('success');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setSuggestionPlaces([]);
+          setSuggestionStatus(`error:${error.message}`);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [destination, destinationFocused, selectedDestination, staticPreview]);
 
   useEffect(() => {
     if (staticPreview) return;
@@ -132,7 +174,11 @@ export default function App() {
 
   async function handleSearch(event) {
     event.preventDefault();
-    const query = destination.trim();
+    setDestinationFocused(false);
+    const typedDestination = destination.trim();
+    const query = selectedDestination?.name === typedDestination
+      ? [selectedDestination.name, selectedDestination.address].filter(Boolean).join(', ')
+      : typedDestination;
     if (!query) {
       setHotelSearch(null);
       setSearchMessage('Enter a destination to search.');
@@ -174,6 +220,36 @@ export default function App() {
       setSearchMessage(`Search failed: ${error.message}`);
     } finally {
       setSearching(false);
+    }
+  }
+
+  function chooseSuggestion(place) {
+    setDestination(place.name);
+    setSelectedDestination(place);
+    setSuggestionPlaces([]);
+    setSuggestionStatus('idle');
+    setActiveSuggestionIndex(-1);
+    setDestinationFocused(false);
+  }
+
+  function handleDestinationKeyDown(event) {
+    if (event.key === 'Escape') {
+      setDestinationFocused(false);
+      setSuggestionPlaces([]);
+      setSuggestionStatus('idle');
+      return;
+    }
+    if (event.key === 'ArrowDown' && suggestionPlaces.length) {
+      event.preventDefault();
+      setActiveSuggestionIndex((index) => Math.min(index + 1, suggestionPlaces.length - 1));
+    }
+    if (event.key === 'ArrowUp' && suggestionPlaces.length) {
+      event.preventDefault();
+      setActiveSuggestionIndex((index) => Math.max(index - 1, 0));
+    }
+    if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+      event.preventDefault();
+      chooseSuggestion(suggestionPlaces[activeSuggestionIndex]);
     }
   }
 
@@ -293,22 +369,84 @@ export default function App() {
         </section>
 
         <form className="search-panel" noValidate onSubmit={handleSearch}>
-          <label className="search-field search-field--destination">
+          <div className="search-field search-field--destination">
             <span className="search-field__icon">
               <PinIcon />
             </span>
             <span className="search-field__body">
-              <span className="search-field__label">WHERE TO?</span>
-              <input
-                aria-label="Where to?"
-                onChange={(event) => setDestination(event.target.value)}
-                maxLength={200}
-                placeholder="Anywhere you dream of"
-                required
-                value={destination}
-              />
+              <label className="search-field__label" htmlFor="destination-input">WHERE TO?</label>
+              <span className="destination-input-wrap">
+                <input
+                  aria-activedescendant={activeSuggestionIndex >= 0
+                    ? `destination-suggestion-${activeSuggestionIndex}`
+                    : undefined}
+                  aria-autocomplete="list"
+                  aria-controls={suggestionPlaces.length ? 'destination-suggestions' : undefined}
+                  aria-expanded={destinationFocused && suggestionStatus !== 'idle'}
+                  aria-label="Where to?"
+                  id="destination-input"
+                  onBlur={() => setDestinationFocused(false)}
+                  onChange={(event) => {
+                    setDestination(event.target.value);
+                    setSelectedDestination(null);
+                    setDestinationFocused(true);
+                  }}
+                  onFocus={() => setDestinationFocused(true)}
+                  onKeyDown={handleDestinationKeyDown}
+                  maxLength={200}
+                  placeholder="Anywhere you dream of"
+                  required
+                  role="combobox"
+                  value={destination}
+                />
+                {destinationFocused && suggestionStatus !== 'idle' && (
+                  <div className="destination-suggestions">
+                    {suggestionStatus === 'loading' && (
+                      <p className="destination-suggestions__message" role="status">Searching Google Maps...</p>
+                    )}
+                    {suggestionStatus.startsWith('error:') && (
+                      <p className="destination-suggestions__message" role="alert">
+                        Could not load Google Maps suggestions: {suggestionStatus.slice(6)}
+                      </p>
+                    )}
+                    {suggestionStatus === 'success' && suggestionPlaces.length === 0 && (
+                      <p className="destination-suggestions__message" role="status">No destinations found.</p>
+                    )}
+                    {suggestionPlaces.length > 0 && (
+                      <div
+                        aria-label="Google Maps destination suggestions"
+                        className="destination-suggestions__list"
+                        id="destination-suggestions"
+                        role="listbox"
+                      >
+                        {suggestionPlaces.map((place, index) => (
+                          <button
+                            aria-selected={index === activeSuggestionIndex}
+                            className="destination-suggestion"
+                            id={`destination-suggestion-${index}`}
+                            key={place.id}
+                            onClick={() => chooseSuggestion(place)}
+                            onMouseDown={(event) => event.preventDefault()}
+                            role="option"
+                            type="button"
+                          >
+                            <span className="destination-suggestion__icon"><PinIcon /></span>
+                            <span className="destination-suggestion__text">
+                              <strong>{place.name}</strong>
+                              {place.address && <small>{place.address}</small>}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="destination-suggestions__attribution">
+                      <img alt="Google Maps" src={googleMapsLogo} />
+                    </div>
+                  </div>
+                )}
+              </span>
             </span>
-          </label>
+          </div>
           <div className="search-field search-field--dates">
             <span className="search-field__icon search-field__icon--calendar" aria-hidden="true">
               <svg viewBox="0 0 24 24">

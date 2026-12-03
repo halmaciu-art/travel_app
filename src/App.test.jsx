@@ -29,10 +29,38 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   window.history.replaceState(null, '', '/');
+});
+
+test('shows Google Maps destination suggestions and allows keyboard selection', async () => {
+  vi.useFakeTimers();
+  render(<App />);
+  const input = screen.getByRole('combobox', { name: 'Where to?' });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: 'Lis' } });
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300);
+  });
+
+  expect(screen.getByRole('option', { name: 'Lisbon Portugal' })).toBeTruthy();
+  expect(input.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  expect(input.getAttribute('aria-activedescendant')).toBe('destination-suggestion-0');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(input.value).toBe('Lisbon');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(fetch).toHaveBeenCalledWith('/api/places/search?q=Lis', {
+    signal: expect.any(AbortSignal),
+  });
+  fillSearchDetails();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
+  expect(new URL(screen.getByTitle('Google Maps hotel search results').getAttribute('src'))
+    .searchParams.get('q')).toBe('hotels in Lisbon, Portugal');
 });
 
 test('static preview embeds Google Maps without calling the unavailable backend', () => {
@@ -41,7 +69,7 @@ test('static preview embeds Google Maps without calling the unavailable backend'
   expect(screen.getByText('Website preview')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Your saved places.' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Plan your trips.' })).toBeNull();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: 'Lisbon' },
   });
   fillSearchDetails();
@@ -54,7 +82,7 @@ test('static preview embeds Google Maps without calling the unavailable backend'
 
 test('embeds a hotel search for the entered destination and updates it on a new search', async () => {
   render(<App />);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: '  São Paulo & region  ' },
   });
   fillSearchDetails();
@@ -72,7 +100,7 @@ test('embeds a hotel search for the entered destination and updates it on a new 
   expect(screen.getByText('Last search: 2027-04-01 to 2027-04-10, 3 travelers.')).toBeTruthy();
   expect(screen.getByText(/travelers are not applied automatically/)).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Save Lisbon' })).toBeTruthy();
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: 'Paris' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
@@ -84,7 +112,7 @@ test('shows a same-tab fallback when the map key is not configured', () => {
   vi.stubEnv('VITE_GOOGLE_MAPS_EMBED_API_KEY', '');
   vi.stubEnv('VITE_STATIC_PREVIEW', 'true');
   render(<App />);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), { target: { value: 'Lisbon' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), { target: { value: 'Lisbon' } });
   fillSearchDetails();
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
   expect(screen.queryByTitle('Google Maps hotel search results')).toBeNull();
@@ -97,7 +125,7 @@ test('shows a same-tab fallback when the map key is not configured', () => {
 
 test('does not show a map for an empty destination', () => {
   render(<App />);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: '   ' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
@@ -108,7 +136,7 @@ test('does not show a map for an empty destination', () => {
 
 test('requires dates and a valid traveler count before searching', () => {
   render(<App />);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: 'Lisbon' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Explore' }));
@@ -133,7 +161,7 @@ test('requires dates and a valid traveler count before searching', () => {
 test('searches and saves and removes a destination through the API', async () => {
   render(<App />);
   await screen.findByText(/No saved places yet/);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: 'Lisbon' },
   });
   fillSearchDetails();
@@ -159,7 +187,7 @@ test('shows search errors without claiming a successful search', async () => {
     return response({ error: 'Google Places is not configured.' }, 503);
   });
   render(<App />);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Where to?' }), {
+  fireEvent.change(screen.getByRole('combobox', { name: 'Where to?' }), {
     target: { value: 'Lisbon' },
   });
   fillSearchDetails();

@@ -410,6 +410,7 @@ select:focus-visible {
 }
 
 .search-field--destination {
+  position: relative;
   padding-left: 0;
   border-left: 0;
 }
@@ -463,6 +464,120 @@ select:focus-visible {
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 1.05px;
+}
+
+.destination-input-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.destination-suggestions {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(420px, max(100%, calc(100vw - 80px)));
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgb(34 49 40 / 16%);
+}
+
+.destination-suggestions__message {
+  margin: 0;
+  padding: 14px 16px;
+  color: #4b5563;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.destination-suggestions__list {
+  padding: 5px;
+}
+
+.destination-suggestion {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.destination-suggestion:hover,
+.destination-suggestion[aria-selected="true"] {
+  background: #f2f4ef;
+}
+
+.destination-suggestion:focus-visible {
+  outline: 2px solid #d58c60;
+  outline-offset: -2px;
+}
+
+.destination-suggestion__icon {
+  display: grid;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f2f4ef;
+  color: var(--green);
+}
+
+.destination-suggestion__icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.destination-suggestion__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.destination-suggestion__text strong,
+.destination-suggestion__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.destination-suggestion__text strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.destination-suggestion__text small {
+  color: #6b7280;
+  font-size: 10px;
+}
+
+.destination-suggestions__attribution {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 11px 8px;
+  border-top: 1px solid #f3f4f6;
+}
+
+.destination-suggestions__attribution img {
+  display: block;
+  width: 75px;
+  height: auto;
 }
 
 .search-field input,
